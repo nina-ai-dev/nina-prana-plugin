@@ -27,7 +27,7 @@ import (
 	"github.com/nina-ai-dev/nina-prana-plugin/prana"
 )
 
-const version = "0.1.0"
+const version = "0.1.1"
 
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {
@@ -226,6 +226,9 @@ func (p *Plugin) tell(e entityState, force bool) {
 	if !force && ok && was.state == key && time.Since(was.at) < 30*time.Minute {
 		return
 	}
+	if !force && ok && strings.HasPrefix(e.entity, "sensor.") && time.Since(was.at) < 10*time.Minute && near(was.state, key, 0.5) {
+		return // a temperature that moved less than half a degree: not a reading her world needs every ten seconds
+	}
 	attrs := e.attrs
 	if attrs == nil {
 		attrs = map[string]any{}
@@ -414,4 +417,16 @@ func (s *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
+}
+
+// near: two readings' numbers (each the start of its key) within d of each other.
+func near(a, b string, d float64) bool {
+	var x, y float64
+	if _, err := fmt.Sscan(a, &x); err != nil {
+		return false
+	}
+	if _, err := fmt.Sscan(b, &y); err != nil {
+		return false
+	}
+	return x-y < d && y-x < d
 }

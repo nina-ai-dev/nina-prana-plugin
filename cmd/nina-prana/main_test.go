@@ -129,3 +129,9 @@ func TestParseUnits(t *testing.T) {
 		t.Fatalf("%+v", us)
 	}
 }
+
+func TestNear(t *testing.T) {
+	if !near("7.0map[]", "7.1map[]", 0.5) || near("7.0map[]", "7.6map[]", 0.5) || near("on", "off", 0.5) {
+		t.Fatal("near")
+	}
+}
