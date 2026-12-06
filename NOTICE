@@ -1,0 +1,6 @@
+nina-prana-plugin
+Copyright © 2026 ibnHatab. Licensed under the Anti-Capitalist Software License v1.4 (LICENSE).
+
+It speaks the Prana recuperator's own local HTTP API (port 80 on the unit's Wi-Fi address: /info, /getState,
+/setSpeedIsOn, /setSwitch), as Home Assistant's prana integration does through prana-api-client 0.12
+(https://www.home-assistant.io/integrations/prana); none of their code is copied here.
