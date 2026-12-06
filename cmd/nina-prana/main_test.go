@@ -73,7 +73,7 @@ func fakeNina(t *testing.T) (*Nina, func() []string) {
 func TestItsUnitsJoinHerHome(t *testing.T) {
 	bed, lab := newFake("badriom"), newFake("lab")
 	p := &Plugin{Units: parseUnits(bed.serve(t) + "=bedroom, " + lab.serve(t) + "=living room; 127.0.0.1:1=attic")}
-	d := p.discover(context.Background())
+	d := p.discover(context.Background(), `{"rooms":{"r1":{"name":"bedroom"},"r2":{"name":"living room"}}}`)
 	b, _ := json.Marshal(d)
 	for _, want := range []string{`{"kind":"unit","name":"badriom","prefix":"prana_badriom","room":"bedroom"}`,
 		`{"kind":"unit","name":"lab","prefix":"prana_lab","room":"living room"}`, `"summary":"2 of 3 Prana units answer"`} {
@@ -91,7 +91,7 @@ func TestHerRulesCommandsReachTheUnit(t *testing.T) {
 	nina, posted := fakeNina(t)
 	p := &Plugin{Units: parseUnits(bed.serve(t) + "=bedroom"), Nina: nina}
 	ctx := context.Background()
-	p.discover(ctx)
+	p.discover(ctx, "")
 	for _, c := range []map[string]any{
 		{"kind": "unit", "role": "u1", "op": "on", "entity": "prana_badriom"},
 		{"kind": "unit", "role": "u1", "op": "preset", "value": "boost", "entity": "prana_badriom"},
@@ -133,5 +133,48 @@ func TestParseUnits(t *testing.T) {
 func TestNear(t *testing.T) {
 	if !near("7.0map[]", "7.1map[]", 0.5) || near("7.0map[]", "7.6map[]", 0.5) || near("on", "off", 0.5) {
 		t.Fatal("near")
+	}
+}
+
+// Its Settings card (the user, 2026-12-06: as Tuya's, a unit given its room): a unit added by its address (it must
+// answer), its room changed, taken out; each kept (a new process has them) and told to the card (prana_state, with her
+// rooms from the map she gave). CONTROL: an address where no unit answers is refused.
+func TestItsCardSetsTheUnitsAndTheirRooms(t *testing.T) {
+	bed := newFake("badriom")
+	nina, posted := fakeNina(t)
+	dir := t.TempDir()
+	p := &Plugin{Nina: nina, Data: dir}
+	p.takeRooms(`{"rooms":{"r1":{"name":"bedroom"},"r2":{"name":"living room"}}}`)
+	host := bed.serve(t)
+	post := func(path, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		w := httptest.NewRecorder()
+		p.ui(w, req)
+		return w.Code
+	}
+	if c := post("/ui/add", `{"host":"`+host+`","room":"Bedroom"}`); c != 200 {
+		t.Fatalf("add: %d %s", c, posted())
+	}
+	if c := post("/ui/add", `{"host":"127.0.0.1:1","room":"attic"}`); c == 200 {
+		t.Fatal("CONTROL: an address with no unit was added")
+	}
+	if c := post("/ui/room", `{"host":"`+host+`","room":"living room"}`); c != 200 {
+		t.Fatalf("room: %d", c)
+	}
+	q := &Plugin{Data: dir}
+	q.load()
+	if len(q.Units) != 1 || q.Units[0].Room != "living room" || len(q.rooms) != 2 {
+		t.Fatalf("not kept: %+v rooms %v", q.Units, q.rooms)
+	}
+	ev := strings.Join(posted(), "\n")
+	if !strings.Contains(ev, `plugin_event`) || !strings.Contains(ev, `prana_state`) || !strings.Contains(ev, `"rooms":["bedroom","living room"]`) {
+		t.Errorf("its card was told: %s", ev)
+	}
+	if c := post("/ui/remove", `{"host":"`+host+`"}`); c != 200 {
+		t.Fatalf("remove: %d", c)
+	}
+	q.load()
+	if len(q.Units) != 0 {
+		t.Fatalf("not taken out: %+v", q.Units)
 	}
 }

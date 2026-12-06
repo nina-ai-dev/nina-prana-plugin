@@ -4,15 +4,15 @@
 # commands come back here, its readings go to her world.
 name: prana
 kind: endpoints                 # no Metis domain of its own: her air domain's units, provided
-version: 0.1.1
+version: 0.2.0
 line: "your Prana ventilation units: on, off, night and boost, on your local Wi-Fi"
 process:                        # its own process (cmd/nina-prana): its release nina-prana-<os>-<arch>
   exec: nina-prana
   mcp: true
   home: true                    # one of her home's providers (nina-live app/homes.go): kind unit, by its prefix
-config:                         # her Settings' card for it (nina-live app/pluginconfig.go)
+web: web/cards.json             # nina-prana-card on her Settings: the units, each one's room (units.json in its folder)
+config:                         # a first list (its card's units.json, once saved, stands over it)
   - key: units
-    label: "Its units"
+    label: "Its units (first list)"
     kind: text
-    help: "each unit's address and its room: 192.168.1.130=bedroom, 192.168.1.128=living room"
-    required: true
+    help: "each unit's address and its room: 192.168.1.130=bedroom, 192.168.1.128=living room; its card adds and moves them after"

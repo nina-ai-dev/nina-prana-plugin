@@ -1,0 +1,10 @@
+{
+  "plugin": "prana",
+  "title": "Ventilation",
+  "_doc": "The prana plugin's card (nina-live docs/design/plugin-cards.md): its module web/prana-card.js defines nina-prana-card on her Settings (the units, each one's room). On her Home page the ventilation shows on her Sensors card, beside the thermometers (her rooms' answer carries it). The card calls the plugin's process through her panel (plugin_call) and hears its prana_state events.",
+  "modules": ["prana-card.js"],
+  "home": [],
+  "pages": [],
+  "settings": [["nina-prana-card", {"settings": true}]],
+  "tools": {"prana_units": "home"}
+}

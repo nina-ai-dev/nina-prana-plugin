@@ -19,7 +19,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,7 +29,7 @@ import (
 	"github.com/nina-ai-dev/nina-prana-plugin/prana"
 )
 
-const version = "0.1.1"
+const version = "0.2.0"
 
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {
@@ -67,6 +69,8 @@ func slug(s string) string {
 type Plugin struct {
 	Units []*Unit
 	Nina  *Nina
+	Data  string   // its own folder (NINA_PLUGIN_DATA): units.json, the units as its Settings card set them; rooms.json
+	rooms []string // her home's rooms (the last map she gave at discovery), for its card
 	mu    sync.Mutex
 	sent  map[string]sentState
 	last  map[string]prana.State // unit prefix → its state last read
@@ -98,8 +102,9 @@ func (p *Plugin) ident(ctx context.Context) {
 	}
 }
 
-// discover: its units for her home's map (nina_home_discover).
-func (p *Plugin) discover(ctx context.Context) map[string]any {
+// discover: its units for her home's map (nina_home_discover). prev: her last map, whose rooms its card offers.
+func (p *Plugin) discover(ctx context.Context, prev string) map[string]any {
+	p.takeRooms(prev)
 	p.ident(ctx)
 	devs := []map[string]any{}
 	n := 0
@@ -290,7 +295,8 @@ func main() {
 			log.Fatalf("its config: %v", err)
 		}
 	}
-	p := &Plugin{Units: parseUnits(cfg.Units), Nina: nina}
+	p := &Plugin{Units: parseUnits(cfg.Units), Nina: nina, Data: env("NINA_PLUGIN_DATA", ".")}
+	p.load() // the units as its Settings card last set them, over its config's
 	if len(p.Units) == 0 {
 		log.Print("no units yet: its Settings card takes them (HOST=ROOM, HOST=ROOM)")
 	}
@@ -303,6 +309,7 @@ func main() {
 	}()
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", &MCP{Tools: p.tools()})
+	mux.HandleFunc("/ui/", p.ui)
 	log.Printf("nina-prana %s: MCP at http://%s/mcp; %d units; her panel %s", version, listen, len(p.Units), nina.URL)
 	log.Fatal(http.ListenAndServe(listen, mux))
 }
@@ -312,7 +319,10 @@ func (p *Plugin) tools() []Tool {
 	js := func(v any) string { b, _ := json.Marshal(v); return string(b) }
 	return []Tool{
 		{Name: "nina_home_discover", Description: "Nina's own: its units for her home's map (each ventilation unit, its room)", Schema: obj,
-			Call: func(ctx context.Context, _ map[string]any) (string, bool) { return js(p.discover(ctx)), false }},
+			Call: func(ctx context.Context, a map[string]any) (string, bool) {
+				prev, _ := a["prev"].(string)
+				return js(p.discover(ctx, prev)), false
+			}},
 		{Name: "nina_home_wire", Description: "Nina's own: what it brings (commands to its units, their readings)", Schema: obj,
 			Call: func(context.Context, map[string]any) (string, bool) { return `{"device":true,"watch":true}`, false }},
 		{Name: "nina_home_do", Description: "Nina's own: a rule's command to one of its units (its prefix)", Schema: obj,
@@ -429,4 +439,177 @@ func near(a, b string, d float64) bool {
 		return false
 	}
 	return x-y < d && y-x < d
+}
+
+// --- its Settings card (web/prana-card.js): the units, each one's room; it calls /ui/... through her panel
+// (plugin_call) and hears prana_state.
+
+type savedUnit struct {
+	Host string `json:"host"`
+	Room string `json:"room"`
+}
+
+// load: units.json in its folder, when its card has saved one (else its config's units stand); rooms.json.
+func (p *Plugin) load() {
+	if b, err := os.ReadFile(filepath.Join(p.Data, "units.json")); err == nil {
+		var us []savedUnit
+		if json.Unmarshal(b, &us) == nil {
+			p.Units = nil
+			for _, u := range us {
+				p.Units = append(p.Units, &Unit{Host: u.Host, Room: u.Room, c: &prana.Client{Host: u.Host}})
+			}
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(p.Data, "rooms.json")); err == nil {
+		json.Unmarshal(b, &p.rooms)
+	}
+}
+
+func (p *Plugin) save() error {
+	us := []savedUnit{}
+	for _, u := range p.Units {
+		us = append(us, savedUnit{u.Host, u.Room})
+	}
+	b, _ := json.MarshalIndent(us, "", "  ")
+	if err := os.MkdirAll(p.Data, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(p.Data, "units.json"), b, 0o600)
+}
+
+// takeRooms keeps her home's rooms from the map she gave (their names), for its card.
+func (p *Plugin) takeRooms(prev string) {
+	var m struct {
+		Rooms map[string]struct {
+			Name string `json:"name"`
+		} `json:"rooms"`
+	}
+	if json.Unmarshal([]byte(prev), &m) != nil || len(m.Rooms) == 0 {
+		return
+	}
+	var rs []string
+	for _, r := range m.Rooms {
+		if r.Name != "" {
+			rs = append(rs, r.Name)
+		}
+	}
+	sort.Strings(rs)
+	p.mu.Lock()
+	p.rooms = rs
+	p.mu.Unlock()
+	if b, err := json.Marshal(rs); err == nil && os.MkdirAll(p.Data, 0o700) == nil {
+		os.WriteFile(filepath.Join(p.Data, "rooms.json"), b, 0o600)
+	}
+}
+
+// state: what its card shows (prana_state): each unit, its room and what it reads now; her rooms.
+func (p *Plugin) state(note string) map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	units := []map[string]any{}
+	for _, u := range p.Units {
+		d := map[string]any{"host": u.Host, "room": u.Room, "label": u.label}
+		if s, ok := p.last[u.prefix]; ok && u.prefix != "" {
+			d["on"] = s.SupplyOn() || s.ExtractOn()
+			d["preset"] = s.Preset()
+			d["speed"] = max(s.Supply.Speed, s.Extract.Speed)
+			if s.Outside != nil {
+				d["outside"] = float64(*s.Outside) / 10
+			}
+		} else {
+			d["answering"] = false
+		}
+		units = append(units, d)
+	}
+	return map[string]any{"units": units, "rooms": append([]string(nil), p.rooms...), "note": note}
+}
+
+func (p *Plugin) tellState(note string) {
+	if err := p.Nina.do("plugin_event", map[string]any{"kind": "prana_state", "data": p.state(note)}); err != nil {
+		log.Printf("its card: %v", err)
+	}
+}
+
+// ui: its card's calls (POST /ui/state | add {host, room} | room {host, room} | remove {host}); each answers with
+// prana_state (a plugin event her panel streams). A unit's room joins her home's map at her next start.
+func (p *Plugin) ui(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var a struct{ Host, Room string }
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&a)
+	a.Host, a.Room = strings.TrimSpace(a.Host), strings.ToLower(strings.TrimSpace(a.Room))
+	note, err := "", error(nil)
+	switch r.URL.Path {
+	case "/ui/state":
+		p.poll(r.Context(), false)
+	case "/ui/add":
+		if a.Host == "" {
+			err = fmt.Errorf("its address on your Wi-Fi (192.168.1.130)")
+			break
+		}
+		c := &prana.Client{Host: a.Host}
+		i, e := c.Info(r.Context())
+		if e != nil {
+			err = fmt.Errorf("no Prana unit answers at %s (%v)", a.Host, e)
+			break
+		}
+		p.mu.Lock()
+		for _, u := range p.Units {
+			if u.Host == a.Host {
+				err = fmt.Errorf("%s is here already", a.Host)
+			}
+		}
+		if err == nil {
+			p.Units = append(p.Units, &Unit{Host: a.Host, Room: a.Room, c: c})
+		}
+		p.mu.Unlock()
+		if err == nil {
+			err = p.save()
+			note = fmt.Sprintf("%q added: it joins her home at her next start", i.Label)
+			p.poll(r.Context(), true)
+		}
+	case "/ui/room":
+		p.mu.Lock()
+		found := false
+		for _, u := range p.Units {
+			if u.Host == a.Host {
+				u.Room, found = a.Room, true
+			}
+		}
+		p.mu.Unlock()
+		if !found {
+			err = fmt.Errorf("no unit %s", a.Host)
+			break
+		}
+		err = p.save()
+		note = "its room: in her home at her next start"
+	case "/ui/remove":
+		p.mu.Lock()
+		out := p.Units[:0]
+		for _, u := range p.Units {
+			if u.Host != a.Host {
+				out = append(out, u)
+			}
+		}
+		p.Units = out
+		p.mu.Unlock()
+		err = p.save()
+		note = a.Host + " taken out: gone from her home at her next start"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		note = err.Error()
+	}
+	p.tellState(note)
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	w.Write([]byte(`{}`))
 }
