@@ -1,0 +1,22 @@
+name: go
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: vet and test
+        run: |
+          go vet ./...
+          GOOS=wasip1 GOARCH=wasm go vet ./cmd/nina-prana-module
+          CGO_ENABLED=0 go test -count=1 ./...
+      - name: the module stays small (no fmt, reflect, os, net, encoding/json)
+        run: |
+          ! GOOS=wasip1 GOARCH=wasm go list -deps ./cmd/nina-prana-module | grep -E '^(fmt|reflect|os|net|encoding/json)$'
+          GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o /tmp/nina-prana-go.wasm ./cmd/nina-prana-module

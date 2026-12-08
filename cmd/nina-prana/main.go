@@ -29,7 +29,7 @@ import (
 	"github.com/nina-ai-dev/nina-prana-plugin/prana"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {

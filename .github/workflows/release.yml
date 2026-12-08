@@ -1,0 +1,36 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: test
+        run: CGO_ENABLED=0 go test -count=1 ./...
+      - name: tinygo
+        run: | # TinyGo 0.45.0 (its release on GitHub, checked against its digest), as the other modules' releases
+          curl -fsSL -o tinygo.tgz https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo0.45.0.linux-amd64.tar.gz
+          echo "a8557e525b8b125b02ca52b6ece5ec3bd9bda8e6d9a04321a3b3a9c5c82bc8a8  tinygo.tgz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/tinygo" && tar -xzf tinygo.tgz -C "$RUNNER_TEMP/tinygo" --strip-components=1 && rm tinygo.tgz
+          echo "$RUNNER_TEMP/tinygo/bin" >> "$GITHUB_PATH"
+      - name: build
+        run: |
+          mkdir dist
+          tinygo build -target=wasip1 -buildmode=c-shared -no-debug -opt=z -o dist/nina-prana.wasm ./cmd/nina-prana-module
+          for t in linux/amd64 linux/arm64; do # the process, for a Nina before modules had http_start
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags "-s -w" -o dist/nina-prana-${t%/*}-${t#*/} ./cmd/nina-prana
+          done
+          v=$(sed -n 's/^version: *//p' plugin.yaml)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "plugin.yaml's version $v is not the tag $GITHUB_REF_NAME"; exit 1; }
+          ls -l dist
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes "nina-prana.wasm, the plugin as a WASM module loaded into Nina's process; nina-prana-linux-*, the old process" || gh release upload "$GITHUB_REF_NAME" dist/* --clobber

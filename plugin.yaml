@@ -4,12 +4,25 @@
 # commands come back here, its readings go to her world.
 name: prana
 kind: endpoints                 # no Metis domain of its own: her air domain's units, provided
-version: 0.2.0
+version: 0.3.0
 line: "your Prana ventilation units: on, off, night and boost, on your local Wi-Fi"
-process:                        # its own process (cmd/nina-prana): its release nina-prana-<os>-<arch>
-  exec: nina-prana
-  mcp: true
-  home: true                    # one of her home's providers (nina-live app/homes.go): kind unit, by its prefix
+module:                         # a WASM module in Nina's own process, on her contract (nina-live wasmplug/ABI.md;
+  wasm: nina-prana.wasm         # cmd/nina-prana-module, package pmod): each unit's local HTTP API asked in the background
+  mcp: true                     # (http_start), its units in its data folder (units.json, rooms.json: the process's
+  home: true                    # files, kept). Needs a Nina with http_start and data_get (nina-live 2026-12-08 on).
+  tools:                        # The old process (cmd/nina-prana) is kept in its release for older Ninas.
+    - name: nina_home_discover
+      description: "Nina's own: its units for her home's map (each ventilation unit, its room)"
+      input_schema: {type: object, properties: {prev: {type: string}, overrides: {type: string}}}
+    - name: nina_home_wire
+      description: "Nina's own: what it brings (commands to its units, their readings)"
+      input_schema: {type: object, properties: {map: {type: string}, map_path: {type: string}}}
+    - name: nina_home_do
+      description: "Nina's own: a rule's command to one of its units (its prefix)"
+      input_schema: {type: object, properties: {kind: {type: string}, role: {type: string}, op: {type: string}, entity: {type: string}, value: {type: string}}}
+    - name: prana_units
+      description: "The person's Prana ventilation units now: each one running or stopped, its fans' speeds, its mode (normal, night, boost), heater and winter mode, the outside temperature it reads. Read only."
+      input_schema: {type: object, properties: {}}
 web: web/cards.json             # nina-prana-card on her Settings: the units, each one's room (units.json in its folder)
 config:                         # a first list (its card's units.json, once saved, stands over it)
   - key: units
