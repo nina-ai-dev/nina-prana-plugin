@@ -4,7 +4,7 @@
 # commands come back here, its readings go to her world.
 name: prana
 kind: endpoints                 # no Metis domain of its own: her air domain's units, provided
-version: 0.3.0
+version: 0.3.1
 line: "your Prana ventilation units: on, off, night and boost, on your local Wi-Fi"
 module:                         # a WASM module in Nina's own process, on her contract (nina-live wasmplug/ABI.md;
   wasm: nina-prana.wasm         # cmd/nina-prana-module, package pmod): each unit's local HTTP API asked in the background
