@@ -1,0 +1,10 @@
+# Prana tied to Nina's ontology (nina-narratives methodology/ONTOLOGY-FIRST.md; checked by ontology/providers.py).
+ontology: nina_ontology
+entities:
+  unit: {class: device}
+tools:
+  prana_units: read
+readings:
+  outside: {quality: temperature, sphere: outside}   # the unit's own sensor in the incoming air
+  speed: {of: airing}                                # its fans running: airing goes on
+  mode: own
