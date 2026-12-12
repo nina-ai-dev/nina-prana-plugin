@@ -24,8 +24,10 @@ on the person's network.
 | link | when | what the person can do |
 |---|---|---|
 | `well` | a unit answered its last read | |
+| `unset` | it has no unit: none added yet, or the last one taken out on its card. Not set up: nothing failed, the person is told nothing, its card says "not set up yet" | add a unit by its address on her Settings, Ventilation |
 | `unreachable` | none of its units is found on the network, each named with its room and address ("its unit "Living Room 1" (living room, at 192.168.1.128) was not found on the network"). A unit is not found after three reads in a row without an answer (half a minute) | check that the unit has power and is on the Wi-Fi; a changed address is given on her Settings, Ventilation |
 
 One unit of several not answering leaves the link well: her world puts every device of an unwell plugin down, the
-ones that work too. That unit's absence is its own entities' state (`unavailable`), as before. Tests:
-`pmod/health_test.go`.
+ones that work too. That unit's absence is its own entities' state (`unavailable`), as before. A Nina from before
+the value `unset` (she refuses it) is told nothing of a plugin not set up, asked once, and no other value in its
+place. Tests: `pmod/health_test.go`.

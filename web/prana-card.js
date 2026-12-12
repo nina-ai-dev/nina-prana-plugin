@@ -49,7 +49,7 @@ class NinaPranaCard extends Base {
     const q = (x) => this.root.querySelector(x), box = q(".units");
     if (st.note) { const m = q(".msg"); m.classList.remove("err"); m.textContent = st.note; }
     box.replaceChildren();
-    if (!(st.units || []).length) { const d = document.createElement("div"); d.className = "note"; d.textContent = "no unit yet: add one by its address"; box.append(d); }
+    if (!(st.units || []).length) { const d = document.createElement("div"); d.className = "note"; d.textContent = st.link === "unset" ? `not set up yet: ${st.link_why}. Add one by its address below.` : "no unit yet: add one by its address"; box.append(d); }
     for (const u of st.units || []) {
       const d = document.createElement("div"); d.className = "s";
       const what = u.answering === false ? "not answering" : u.on ? `running · ${u.preset || "normal"}${u.speed ? ` · speed ${u.speed}` : ""}` : "stopped";

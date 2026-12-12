@@ -93,6 +93,7 @@ type Plugin struct {
 	// its own self-check (health.go): its link as its units say, as Nina was last told, and when to ask her again
 	link, toldLink health
 	tellAfter      time.Time
+	unsetRefused   bool // she refused the link value unset (an older Nina): not told again (health.go)
 }
 
 type sentTo struct {
@@ -171,6 +172,9 @@ func (p *Plugin) Tick(now time.Time) {
 		case due && u.prefix != "":
 			p.start(u, "state", "GET", "/getState", "")
 		}
+	}
+	if p.link.link == "" {
+		p.judge() // with no units it is not set up: said at its first tick (a unit's first read says the rest)
 	}
 	p.tellHealth() // what she did not take yet (she was starting)
 }
@@ -559,6 +563,9 @@ func (p *Plugin) tellCard() {
 		b = jstr(b, r)
 	}
 	b = field(append(b, ']'), "note", p.note)
+	if p.link.link == "unset" { // not set up: its card says so in the words Nina is told
+		b = field(field(field(b, "link", p.link.link), "link_why", p.link.why), "link_fix", p.link.fix)
+	}
 	if err := p.H.Tell("plugin_event", append(b, '}', '}')); err != nil {
 		p.H.Log("its card: " + err.Error())
 	}
