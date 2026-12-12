@@ -324,3 +324,52 @@ func TestTheProcesssUnitsKept(t *testing.T) {
 		t.Errorf("discover at the next start: %s", out)
 	}
 }
+
+// HOME-MODEL.md step 6: its units as the semantic world's discovered event takes them (a fan in the person's room,
+// its preset a mode, its heater and winter mode settings), and an order of the world's carried as the unit's command.
+func TestItsUnitsAsTheWorldTakesThem(t *testing.T) {
+	h, p, u, _ := started(t, "ADDR=living room")
+	tick(h, p, t0)
+	tick(h, p, t0.Add(time.Second))
+	out, _ := p.Tool("nina_home_discover", []byte(`{}`))
+	var d struct {
+		Home struct {
+			Devices []struct {
+				UID, Name, Kind, Entity string
+				RoomName                string `json:"room_name"`
+				Can                     []string
+				Modes                   map[string]struct{ Options []string }
+				Settings                []struct{ Entity string }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &d); err != nil || len(d.Home.Devices) != 1 {
+		t.Fatalf("its home: %s (%v)", out, err)
+	}
+	if x := d.Home.Devices[0]; x.Kind != "fan" || x.RoomName != "living room" || x.Entity != "fan.prana_living_room_1_supply_fan" ||
+		len(x.Modes["preset_mode"].Options) != 3 || len(x.Settings) != 2 || x.Settings[0].Entity != "switch.prana_living_room_1_heater" {
+		t.Fatalf("its unit: %+v", x)
+	}
+	for _, a := range []string{`{"act":"turn_off","entity":"fan.prana_living_room_1_supply_fan"}`,
+		`{"act":"set","entity":"fan.prana_living_room_1_supply_fan","what":"preset_mode","value":"boost"}`,
+		`{"act":"set","entity":"switch.prana_living_room_1_heater","what":"value","value":"on"}`} {
+		if out, _ := p.Tool("nina_home_do", []byte(a)); out != `{"ok":true}` {
+			t.Fatalf("%s: %s", a, out)
+		}
+	}
+	for i := 2; i < 12; i++ {
+		tick(h, p, t0.Add(time.Duration(i)*time.Second))
+	}
+	want := []string{`/setSpeedIsOn {"value":false,"fanType":"supply"}`, `/setSpeedIsOn {"value":false,"fanType":"extract"}`,
+		`/setSwitch {"switchType":"night","value":false}`, `/setSwitch {"switchType":"boost","value":true}`,
+		`/setSwitch {"switchType":"heater","value":true}`}
+	if strings.Join(u.posts, "|") != strings.Join(want, "|") {
+		t.Errorf("its posts:\n%v\nwant\n%v", u.posts, want)
+	}
+	for _, a := range []string{`{"act":"open","entity":"fan.prana_living_room_1_supply_fan"}`, `{"act":"turn_on","entity":"fan.prana_kitchen_supply_fan"}`,
+		`{"act":"set","entity":"switch.prana_living_room_1_heater","what":"value","value":"warm"}`} {
+		if out, _ := p.Tool("nina_home_do", []byte(a)); out != `{"ok":false}` {
+			t.Errorf("CONTROL %s: %s", a, out)
+		}
+	}
+}

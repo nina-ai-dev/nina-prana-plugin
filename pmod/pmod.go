@@ -370,17 +370,104 @@ func (p *Plugin) unit(prefix string) *unit {
 	return nil
 }
 
-// do queues a rule's command to a unit (nina_home_do: kind unit, entity its prefix, op, value).
+// worldHome: its units as the semantic world's discovered event takes them (nina-narratives
+// methodology/HOME-MODEL.md step 6; its source is hers to give): each a fan in the room the person gave it (by its
+// name: it has no rooms of its own), switched on and off (its supply fan's state), its preset a mode, its heater and
+// winter mode settings of it.
+func (p *Plugin) worldHome(b []byte) []byte {
+	b = append(b, `{"devices":[`...)
+	n := 0
+	for _, u := range p.units {
+		if u.prefix == "" {
+			continue
+		}
+		if n > 0 {
+			b = append(b, ',')
+		}
+		n++
+		b = append(b, '{')
+		b = field(field(field(b, "uid", u.prefix), "name", u.label), "kind", "fan")
+		if u.room != "" {
+			b = field(b, "room_name", u.room)
+		}
+		b = field(b, "entity", "fan."+u.prefix+"_supply_fan")
+		b = append(key(b, "can"), `["power","mode"]`...)
+		b = append(key(b, "read"), `{"power":{"off":"off","*":"on"}}`...)
+		b = append(key(b, "modes"), `{"preset_mode":{"options":["normal","night","boost"],"from":"preset_mode"}}`...)
+		b = append(key(b, "settings"), '[')
+		for i, s := range []string{"heater", "winter"} {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = append(b, '{')
+			b = field(field(field(b, "uid", u.prefix+"_"+s), "name", s), "entity", "switch."+u.prefix+"_"+s)
+			b = append(key(b, "options"), `["on","off"]`...)
+			b = append(b, '}')
+		}
+		b = append(b, ']', '}')
+	}
+	return append(b, `]}`...)
+}
+
+// order: an order of the world's (act on entity; set: what, value) as a unit's command (its prefix, op, value).
+func (p *Plugin) order(act, entity, what, value string) (prefix, op, v string, ok bool) {
+	for _, u := range p.units {
+		if u.prefix == "" {
+			continue
+		}
+		switch entity {
+		case "fan." + u.prefix + "_supply_fan":
+			switch {
+			case act == "turn_on" || act == "turn_off":
+				return u.prefix, strings.TrimPrefix(act, "turn_"), "", true
+			case act == "set" && what == "preset_mode":
+				return u.prefix, "preset", value, true
+			}
+		case "switch." + u.prefix + "_heater", "switch." + u.prefix + "_winter":
+			on := value == "on"
+			switch act {
+			case "turn_on", "turn_off":
+				on = act == "turn_on"
+			case "set":
+				if value != "on" && value != "off" {
+					return "", "", "", false
+				}
+			default:
+				return "", "", "", false
+			}
+			return u.prefix, strings.TrimPrefix(entity, "switch."+u.prefix+"_"), strconv.FormatBool(on), true
+		}
+	}
+	return "", "", "", false
+}
+
+// do queues a rule's command to a unit (nina_home_do: kind unit, entity its prefix, op, value; or an order of the
+// world's: act on its entity).
 func (p *Plugin) do(args []byte) error {
-	u := p.unit(str(p.H, args, "entity"))
-	if str(p.H, args, "kind") != "unit" || u == nil {
+	if act := str(p.H, args, "act"); act != "" {
+		prefix, op, v, ok := p.order(act, str(p.H, args, "entity"), str(p.H, args, "what"), str(p.H, args, "value"))
+		if !ok {
+			return errors.New("no order " + act + " for \"" + str(p.H, args, "entity") + "\"")
+		}
+		return p.command(prefix, op, v)
+	}
+	if str(p.H, args, "kind") != "unit" {
 		return errors.New("no unit \"" + str(p.H, args, "entity") + "\"")
+	}
+	return p.command(str(p.H, args, "entity"), str(p.H, args, "op"), str(p.H, args, "value"))
+}
+
+// command queues a unit's command (its prefix, op, value).
+func (p *Plugin) command(prefix, op, v string) error {
+	u := p.unit(prefix)
+	if u == nil {
+		return errors.New("no unit \"" + prefix + "\"")
 	}
 	sw := func(name string, on bool) post {
 		return post{"/setSwitch", `{"switchType":"` + name + `","value":` + strconv.FormatBool(on) + `}`}
 	}
 	var q []post
-	switch op, v := str(p.H, args, "op"), str(p.H, args, "value"); op {
+	switch op {
 	case "on", "off":
 		fans := []string{"supply", "extract"}
 		if u.st.Bound {
@@ -431,6 +518,7 @@ func (p *Plugin) Tool(name string, args []byte) (string, error) {
 		}
 		b = append(b, ']')
 		b = field(b, "summary", strconv.Itoa(n)+" of "+strconv.Itoa(len(p.units))+" Prana units answer")
+		b = p.worldHome(key(b, "home"))
 		return string(append(b, '}')), nil
 	case "nina_home_wire":
 		return `{"device":true,"watch":true}`, nil

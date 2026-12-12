@@ -13,14 +13,14 @@ module:                         # a WASM module in Nina's own process, on her co
   home: true                    # files, kept). Needs a Nina with http_start and data_get (nina-live 2026-12-08 on).
   tools:                        # The old process (cmd/nina-prana) is kept in its release for older Ninas.
     - name: nina_home_discover
-      description: "Nina's own: its units for her home's map (each ventilation unit, its room)"
+      description: "Nina's own: its units for her home's map (each ventilation unit, its room), and as the semantic world's discovered event takes them (home)"
       input_schema: {type: object, properties: {prev: {type: string}, overrides: {type: string}}}
     - name: nina_home_wire
       description: "Nina's own: what it brings (commands to its units, their readings)"
       input_schema: {type: object, properties: {map: {type: string}, map_path: {type: string}}}
     - name: nina_home_do
       description: "Nina's own: a rule's command to one of its units (its prefix)"
-      input_schema: {type: object, properties: {kind: {type: string}, role: {type: string}, op: {type: string}, entity: {type: string}, value: {type: string}}}
+      input_schema: {type: object, properties: {kind: {type: string}, role: {type: string}, op: {type: string}, entity: {type: string}, value: {type: string}, act: {type: string}, what: {type: string}}}
     - name: prana_units
       description: "The person's Prana ventilation units now: each one running or stopped, its fans' speeds, its mode (normal, night, boost), heater and winter mode, the outside temperature it reads. Read only."
       input_schema: {type: object, properties: {}}
