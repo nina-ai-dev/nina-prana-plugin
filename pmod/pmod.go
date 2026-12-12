@@ -12,6 +12,8 @@
 //   - Tool: nina_home_discover (its units for her home's map), nina_home_wire, nina_home_do (a rule's command: on, off,
 //     preset night|boost|normal, heater, winter: queued, "ok" once queued, its new state read a second after),
 //     prana_units (the units now, in words);
+//   - its own self-check (health.go): its link told to her when it changes (plugin_health: unreachable when none of
+//     its units is found on the network, each named; well when one answers);
 //   - UI: its Settings card (web/prana-card.js): /ui/state, /ui/add, /ui/room, /ui/remove; each answered as the event
 //     prana_state.
 //
@@ -66,6 +68,7 @@ type unit struct {
 	st                State
 	read              time.Time // when its state was last read (zero: never)
 	err               string    // its last failure
+	misses            int       // its reads in a row without an answer (health.go)
 	busy              uint32    // its request under way (0: none)
 	queue             []post    // its commands, sent one after the other
 	adding            bool      // added on its card, its /info not answered yet
@@ -87,6 +90,9 @@ type Plugin struct {
 	now   time.Time         // the last tick's
 	sent  map[string]sentTo // her world: each entity's state as last given
 	note  string            // its card's last line
+	// its own self-check (health.go): its link as its units say, as Nina was last told, and when to ask her again
+	link, toldLink health
+	tellAfter      time.Time
 }
 
 type sentTo struct {
@@ -166,6 +172,7 @@ func (p *Plugin) Tick(now time.Time) {
 			p.start(u, "state", "GET", "/getState", "")
 		}
 	}
+	p.tellHealth() // what she did not take yet (she was starting)
 }
 
 var reqBuf [1 << 10]byte
@@ -260,7 +267,10 @@ func (p *Plugin) info(u *unit, body []byte, err error) {
 		p.units = slices.DeleteFunc(p.units, func(x *unit) bool { return x == u })
 		p.note = "no Prana unit answers at " + u.host + " (" + u.err + ")"
 		p.tellCard()
+		return
 	}
+	u.misses++
+	p.judge()
 }
 
 func (p *Plugin) state(u *unit, body []byte, err error) {
@@ -269,9 +279,11 @@ func (p *Plugin) state(u *unit, body []byte, err error) {
 			p.H.Log(u.prefix + ": " + err.Error())
 		}
 		u.err = err.Error()
+		u.misses++
 		p.give(u.prefix, "fan."+u.prefix+"_supply_fan", "unavailable", "")
 		p.give(u.prefix, "fan."+u.prefix+"_extract_fan", "unavailable", "")
 		p.tellCard()
+		p.judge()
 		return
 	}
 	b := func(path string) bool { return str(p.H, body, path) == "true" }
@@ -281,7 +293,8 @@ func (p *Plugin) state(u *unit, body []byte, err error) {
 		Heater: b("heater"), Winter: b("winter"), Night: b("night"), Boost: b("boost")}
 	s.Outside, s.HasOutside = num(p.H, body, "outside_temperature")
 	changed := u.read.IsZero() || s != u.st || u.err != ""
-	u.st, u.read, u.err = s, p.now, ""
+	u.st, u.read, u.err, u.misses = s, p.now, "", 0
+	p.judge()
 	onoff := func(v bool) string {
 		if v {
 			return "on"
@@ -591,6 +604,7 @@ func (p *Plugin) UI(method, path string, body []byte) (int, []byte) {
 		p.units = slices.DeleteFunc(p.units, func(u *unit) bool { return u.host == h })
 		p.save()
 		p.note = h + " taken out: gone from her home at her next start"
+		p.judge()
 	default:
 		return 404, []byte(`{"error":"no such route"}`)
 	}
