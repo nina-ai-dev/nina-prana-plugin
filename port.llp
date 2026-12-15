@@ -1,0 +1,16 @@
+% nina-prana-plugin in her ontology's terms (nina-live skills/nina/plugin-writing 4d): its port, checked by the
+% compiler against her classes; port.rows is generated from it by `metisc --rows` (nina-narratives ontology/ports.py
+% --write). It only reads its units: no deed of hers, so no kind of device is named here (a kind is for a port that
+% acts on or reads it). Its fans running are a sign that airing goes on; its own outdoor sensor reads the temperature
+% outside; its mode is its own state, no row (O4 Q3).
+catalog prana_port 1.
+include "ontology/port/terms.llp".
+
+type prana_own < own {prana_units}.               % tools: prana_units: read
+
+type prana_notion < notion {unit}.                % entities: unit: {class: device}
+stands_for(unit, broad, device).
+
+type prana_sensor < sensor {outside speed}.       % readings: outside, speed (mode: own)
+reads_as(outside, temperature, outside).
+signs(speed, airing).

@@ -1,0 +1,63 @@
+# metis rows — catalog prana_port v1; GENERATED, do not edit.
+W 1
+E individuals individual is_a
+E offering offered does fits told_by usual persons filled runs fired_by approved_for by reaches
+E owning own passes drafts runs reads hosted
+E replaying replayed replays
+E naming notion stands_for
+E reporting report reports gives raises shows proposes happened opens_wait
+E noting command notes
+E observing sensor tells measures reads_as signs
+E providing skill provides
+T individual class base
+T offered verb base
+T own verb open
+T replayed verb open
+T command - open
+T notion - base
+T report - open
+T sensor - base
+T skill - base
+T prana_own own closed prana_units
+T prana_notion notion closed unit
+T prana_sensor sensor closed outside speed
+H approved_for
+H by
+H does
+H drafts
+H filled
+H fired_by
+H fits
+H gives
+H happened
+H hosted
+H is_a
+H measures
+H notes
+H opens_wait
+H passes
+h *own
+h prana_units
+H persons
+H proposes
+H provides
+H raises
+H reaches
+H reads
+H reads_as
+h outside temperature outside
+H replays
+h *replayed
+H reports
+h *report
+H runs
+H shows
+H signs
+h speed airing
+H stands_for
+h unit broad device
+H tells
+h outside
+h speed
+H told_by
+H usual
