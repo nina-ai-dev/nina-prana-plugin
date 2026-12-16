@@ -14,8 +14,8 @@
 //     prana_units (the units now, in words);
 //   - its own self-check (health.go): its link told to her when it changes (plugin_health: unreachable when none of
 //     its units is found on the network, each named; well when one answers);
-//   - UI: its Settings card (web/prana-card.js): /ui/state, /ui/add, /ui/room, /ui/remove; each answered as the event
-//     prana_state.
+//   - UI: its Settings card (web/prana-card.js): /ui/state, /ui/add, /ui/room, /ui/remove, /ui/scan (its units looked
+//     for on the local network by Nina's host("scan _prana._tcp"), scan.go); each answered as the event prana_state.
 //
 // Its units are the process's files in its data folder (units.json, rooms.json), so a Nina that ran the process keeps
 // them; before any, the units its config gives (units: "HOST=ROOM, HOST=ROOM").
@@ -94,6 +94,10 @@ type Plugin struct {
 	link, toldLink health
 	tellAfter      time.Time
 	unsetRefused   bool // she refused the link value unset (an older Nina): not told again (health.go)
+	// its look for units on the local network (scan.go): going on, when last asked, what it found
+	scanning bool
+	scanAsk  time.Time
+	found    []found
 }
 
 type sentTo struct {
@@ -158,6 +162,10 @@ func (p *Plugin) Tick(now time.Time) {
 	due := !now.Before(p.next)
 	if due {
 		p.next = now.Add(every)
+	}
+	if p.scanning && now.Sub(p.scanAsk) >= time.Second { // its look going on: what it found so far, to its card
+		p.scan(false)
+		p.tellCard()
 	}
 	for _, u := range p.units {
 		if u.busy != 0 {
@@ -650,7 +658,15 @@ func (p *Plugin) tellCard() {
 		}
 		b = jstr(b, r)
 	}
-	b = field(append(b, ']'), "note", p.note)
+	b = append(append(b, ']'), `,"found":[`...)
+	for i, f := range p.found {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(field(field(field(append(b, '{'), "host", f.host), "label", f.label), "name", f.name), '}')
+	}
+	b = flag(append(b, ']'), "scanning", p.scanning)
+	b = field(b, "note", p.note)
 	if p.link.link == "unset" { // not set up: its card says so in the words Nina is told
 		b = field(field(field(b, "link", p.link.link), "link_why", p.link.why), "link_fix", p.link.fix)
 	}
@@ -695,6 +711,8 @@ func (p *Plugin) UI(method, path string, body []byte) (int, []byte) {
 		}
 		p.save()
 		p.note = "its room: in her home at her next start"
+	case "/ui/scan": // look for units on the local network (scan.go); its tick follows the look
+		p.scan(true)
 	case "/ui/remove":
 		p.units = slices.DeleteFunc(p.units, func(u *unit) bool { return u.host == h })
 		p.save()

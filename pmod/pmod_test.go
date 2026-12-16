@@ -55,6 +55,8 @@ func (u *unitAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // fake is Nina as the module meets her: her JSON, her background requests (ended by run), her actions, its files.
 type fake struct {
+	machine map[string]string // host facility's answers by query ("" refused)
+	asked   []string
 	env     map[string]string
 	files   map[string][]byte
 	rooms   string
@@ -163,6 +165,15 @@ func (h *fake) DataSet(name string, b []byte) error {
 	return nil
 }
 func (h *fake) Home(q string, out []byte) (int, error) { return copy(out, h.rooms), nil }
+
+func (h *fake) Machine(q string, out []byte) (int, error) {
+	h.asked = append(h.asked, q)
+	a, ok := h.machine[q]
+	if !ok {
+		return 0, errors.New("host: it answers temperature, keep running")
+	}
+	return copy(out, a), nil
+}
 func (h *fake) Env(k string) string                    { return h.env[k] }
 func (h *fake) Log(line string)                        { h.logged = append(h.logged, line) }
 

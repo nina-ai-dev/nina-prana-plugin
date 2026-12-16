@@ -2,7 +2,9 @@
 // 2026-12-06: "as in case of Tuya… we should be able to assign ventilation to the room"). It extends her card frame
 // (window.Nina from nina-cards.js) and talks to the plugin's own process through her panel: plugin_call to its /ui/...,
 // its state back as plugin events ({"ev": "plugin", "plugin": "prana", "event": "prana_state", ...}). A unit's room
-// joins her home's map at her next start.
+// joins her home's map at her next start. "Look for units" (the maintainer, 2026-12-16): Nina looks on the local
+// network for units announcing themselves (_prana._tcp; its plugin follows her look and tells this card), each found
+// shown with its name in Prana's app, a room and Add.
 await customElements.whenDefined("nina-whatsapp-card"); // nina-cards.js loaded: window.Nina is there
 const { Base, api, stream } = window.Nina;
 const call = (path, body) => api("/api/do", { action: "plugin_call", arg: JSON.stringify({ plugin: "prana", path, body: body || {} }) });
@@ -24,10 +26,13 @@ class NinaPranaCard extends Base {
     el.innerHTML = `
       <div class="units"></div>
       <h4>Add a unit</h4>
+      <div class="row"><button class="scan">Look for units on your Wi-Fi</button></div>
+      <div class="units found"></div>
       <div class="row"><input class="host" placeholder="its address on your Wi-Fi (192.168.1.130)" spellcheck="false" autocomplete="off">
         <input class="room" placeholder="its room (bedroom)" style="flex: .5"><button class="add">Add</button></div>
       <div class="note msg"></div>`;
     const q = (x) => this.root.querySelector(x);
+    q(".scan").addEventListener("click", () => this.act("looking for Prana units on your Wi-Fi…", "/ui/scan"));
     q(".add").addEventListener("click", () => this.act("looking for the unit…", "/ui/add", { host: q(".host").value.trim(), room: q(".room").value.trim() },
       () => { q(".host").value = q(".room").value = ""; }));
   }
@@ -46,7 +51,10 @@ class NinaPranaCard extends Base {
     call("/ui/state").then((r) => { if (r?.error) this.root.querySelector(".msg").textContent = "the prana plugin is not running: " + r.error; });
   }
   take(st) {
-    const q = (x) => this.root.querySelector(x), box = q(".units");
+    const q = (x) => this.root.querySelector(x), box = q(".units:not(.found)");
+    this.takeFound(st, q(".found"));
+    q(".scan").disabled = !!st.scanning;
+    q(".scan").textContent = st.scanning ? "Looking…" : "Look for units on your Wi-Fi";
     if (st.note) { const m = q(".msg"); m.classList.remove("err"); m.textContent = st.note; }
     box.replaceChildren();
     if (!(st.units || []).length) { const d = document.createElement("div"); d.className = "note"; d.textContent = st.link === "unset" ? `not set up yet: ${st.link_why}. Add one by its address below.` : "no unit yet: add one by its address"; box.append(d); }
@@ -75,4 +83,26 @@ class NinaPranaCard extends Base {
     }
   }
 }
+// takeFound: the units her last look found that are not here yet, each with a room and Add (by its address, as typed).
+NinaPranaCard.prototype.takeFound = function (st, box) {
+  box.replaceChildren();
+  const here = new Set((st.units || []).map((u) => u.host));
+  for (const f of st.found || []) {
+    if (here.has(f.host)) continue;
+    const d = document.createElement("div"); d.className = "s";
+    d.innerHTML = `<div class="n"><b>${esc(f.label || f.name || f.host)}</b><div class="id">${esc(f.host)} · found on your Wi-Fi</div></div>`;
+    const sel = document.createElement("select"); sel.title = "its room in her home";
+    for (const [v, label] of [["", "its room…"], ...(st.rooms || []).map((r) => [r, r]), ["+", "another room…"]]) {
+      const o = document.createElement("option"); o.value = v; o.textContent = label; sel.append(o);
+    }
+    const nr = document.createElement("input"); nr.className = "nr"; nr.placeholder = "the room's name"; nr.style.display = "none";
+    sel.addEventListener("change", () => { nr.style.display = sel.value === "+" ? "" : "none"; if (sel.value === "+") nr.focus(); });
+    const add = document.createElement("button"); add.textContent = "Add";
+    add.addEventListener("click", () => {
+      const room = sel.value === "+" ? nr.value.trim() : sel.value;
+      this.act("adding " + (f.label || f.host) + "…", "/ui/add", { host: f.host, room });
+    });
+    d.append(sel, nr, add); box.append(d);
+  }
+};
 customElements.define("nina-prana-card", NinaPranaCard);

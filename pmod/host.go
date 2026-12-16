@@ -21,6 +21,10 @@ type Host interface {
 	DataSet(name string, b []byte) error
 	// Home: a question about her home ("rooms"), its answer's JSON.
 	Home(query string, out []byte) (int, error)
+	// Machine: a question about the machine she runs on (her host facility): "scan _prana._tcp" starts a look for the
+	// units on the local network, "scanned _prana._tcp" says what it found so far; its answer's JSON. A Nina without
+	// this facility refuses it in words.
+	Machine(query string, out []byte) (int, error)
 	// Env: one of the settings her config gives it (NINA_PLUGIN_CONFIG), "" when none.
 	Env(key string) string
 	Log(line string)

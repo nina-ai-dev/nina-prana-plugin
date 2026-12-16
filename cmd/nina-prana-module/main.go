@@ -121,6 +121,9 @@ func hostDataSet(nameP, nameN, inP, inN uint32) int32
 //go:wasmimport nina home
 func hostHome(qP, qN, outP, outCap uint32) int32
 
+//go:wasmimport nina host
+func hostHost(qP, qN, outP, outCap uint32) int32
+
 //go:wasmimport nina log
 func hostLog(p, n uint32)
 
@@ -173,6 +176,10 @@ func (host) DataSet(name string, b []byte) error {
 
 func (host) Home(q string, o []byte) (int, error) {
 	return result(hostHome(sptr(q), uint32(len(q)), ptr(o), n32(o)), o)
+}
+
+func (host) Machine(q string, o []byte) (int, error) {
+	return result(hostHost(sptr(q), uint32(len(q)), ptr(o), n32(o)), o)
 }
 
 func (host) Env(k string) string { v, _ := syscall.Getenv(k); return v }

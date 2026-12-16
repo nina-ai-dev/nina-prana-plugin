@@ -11,7 +11,11 @@ account, no password), the API Home Assistant's `prana` integration uses (`prana
   (with `preset_mode`), `switch.<prefix>_heater`, `switch.<prefix>_winter`, `sensor.<prefix>_outside_temperature`.
 - `prana_units`: the units now, read only, for her tasks.
 
-Settings: `units`, e.g. `192.168.1.130=bedroom, 192.168.1.128=living room`.
+Settings: `units`, e.g. `192.168.1.130=bedroom, 192.168.1.128=living room`. Its card adds a unit by its address, or
+finds them: "Look for units on your Wi-Fi" asks Nina's look for `_prana._tcp` (nina-live `wasmplug/scan.go`, her host
+facility's `scan`: a desktop or Pi asks mDNS, a phone's app asks Android, its permission asked then); each unit found
+comes with its name in Prana's app (its TXT `label`), and the person gives it its room and adds it. A Nina without the
+look says so on the card, and adding by address stays.
 
 Build: `CGO_ENABLED=0 go build -o bin/linux-amd64/nina-prana ./cmd/nina-prana`. Test: `go test ./...` (fake units).
 
