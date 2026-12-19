@@ -5,6 +5,7 @@
 name: prana
 kind: endpoints                 # no Metis domain of its own: her air domain's units, provided
 category: management/devices
+targets: [host, android]   # the devices it is deployed on (nina-live market/targets.go): computers and Android
 version: 0.4.1
 line: "your Prana ventilation units: on, off, night and boost, on your local Wi-Fi"
 module:                         # a WASM module in Nina's own process, on her contract (nina-live wasmplug/ABI.md;
