@@ -90,6 +90,11 @@ func (p *Plugin) tellHealth() {
 	if p.link.link == "" || p.link == p.toldLink || p.now.Before(p.tellAfter) || p.link.link == "unset" && p.unsetRefused {
 		return
 	}
+	// still unreachable is not news: its words change when a unit's address is changed or a gone unit's read comes in
+	// before the one that answers again, and she would be told unreachable twice in a row
+	if p.link.link == "unreachable" && p.toldLink.link == "unreachable" {
+		return
+	}
 	b := field(field(field(append(evBuf[:0], '{'), "link", p.link.link), "why", p.link.why), "fix", p.link.fix)
 	if err := p.H.Tell("plugin_health", append(b, '}')); err != nil {
 		if strings.Contains(err.Error(), "tell again") {
